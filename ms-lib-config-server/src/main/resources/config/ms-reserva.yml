@@ -1,0 +1,142 @@
+# Configuración específica de ms-reserva
+server:
+  port: 8081
+  servlet:
+    context-path: /
+  compression:
+    enabled: true
+    mime-types: application/json,application/xml,text/html,text/plain
+  tomcat:
+    threads:
+      max: 200
+      min-spare: 10
+    max-connections: 8192
+    accept-count: 100
+
+spring:
+  application:
+    name: ms-reserva
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:default}
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:postgres}:${DB_PORT:5432}/${DB_NAME:db_reserva}
+    username: ${DB_USER:reserva_user}
+    password: ${DB_PASSWORD:reserva_pass}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 20
+      minimum-idle: 5
+      idle-timeout: 300000
+      max-lifetime: 1200000
+      connection-timeout: 20000
+      pool-name: ReservaHikariPool
+      register-mbeans: true
+  jpa:
+    hibernate:
+      ddl-auto: none
+    show-sql: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        format_sql: true
+        jdbc:
+          batch_size: 20
+        order_inserts: true
+        order_updates: true
+    open-in-view: false
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema.sql
+      continue-on-error: false
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+      indent-output: false
+    deserialization:
+      fail-on-unknown-properties: false
+    default-property-inclusion: non_null
+
+# Configuración de seguridad OAuth2 y Feign
+app:
+  security:
+    jwt:
+      issuer-uri: ${KEYCLOAK_ISSUER_URI:http://keycloak:8080/realms/transporte}
+      jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://keycloak:8080/realms/transporte/protocol/openid-connect/certs}
+      roles-claim: realm_access.roles
+      user-name-attribute: preferred_username
+  feign:
+    cliente-service: http://ms-cliente:8082
+    programacion-service: http://ms-programacion:8083
+    destino-service: http://ms-destino:8084
+    timeout: 2000
+
+# Resilience4j Configuración
+resilience4j:
+  circuitbreaker:
+    instances:
+      clienteService:
+        register-health-indicator: true
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 3
+      programacionService:
+        register-health-indicator: true
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+      destinoService:
+        register-health-indicator: true
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+  retry:
+    instances:
+      clienteService:
+        max-attempts: 2
+        wait-duration: 1s
+        exponential-backoff-multiplier: 2
+        retry-exceptions:
+          - java.io.IOException
+          - java.util.concurrent.TimeoutException
+      programacionService:
+        max-attempts: 2
+        wait-duration: 1s
+        exponential-backoff-multiplier: 2
+      destinoService:
+        max-attempts: 2
+        wait-duration: 1s
+        exponential-backoff-multiplier: 2
+  timelimiter:
+    instances:
+      clienteService:
+        timeout-duration: 2s
+      programacionService:
+        timeout-duration: 2s
+      destinoService:
+        timeout-duration: 2s
+
+# Documentación API
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: alpha
+    tags-sorter: alpha
+  packages-to-scan: com.transporte.reserva.infrastructure.adapter.in.controller
+
+logging:
+  level:
+    root: INFO
+    com.transporte.reserva: INFO
+    org.hibernate.SQL: WARN
+    org.springframework.security: INFO
+    feign: INFO

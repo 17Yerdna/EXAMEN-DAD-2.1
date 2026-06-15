@@ -1,0 +1,74 @@
+# ============================================
+#  Examen DAD 2.1 - Sistema de Transporte
+# ============================================
+
+# ----- Maven / Java -----
+target/
+**/target/
+*.jar
+*.war
+*.ear
+*.class
+*.log
+hs_err_pid*
+replay_pid*
+
+# ----- IDEs -----
+.idea/
+*.iml
+*.iws
+*.ipr
+.vscode/
+.project
+.classpath
+.settings/
+.factorypath
+nbproject/private/
+nbbuild/
+nbdist/
+.nb-gradle/
+
+# ----- Eclipse -----
+bin/
+
+# ----- VS Code -----
+.history/
+
+# ----- Spring Boot -----
+HELP.md
+!.mvn/wrapper/maven-wrapper.jar
+
+# ----- Logs ----
+logs/
+*.log
+spring.log
+
+# ----- OS -----
+.DS_Store
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# ----- Secrets / Env (por si se agregan en el futuro) -----
+.env
+.env.local
+*.pem
+*.key
+secrets/
+
+# ----- Docker (mantener docker-compose.yml y start.ps1) ----
+.dockerignore
+
+# ----- Postgres / data local ----
+data/
+postgres-data/
+*.sql.gz
+
+# ----- Cobertura / reports ----
+jacoco.exec
+coverage/
+**/coverage/
+**/reports/
+**/test-output/
+**/surefire-reports/

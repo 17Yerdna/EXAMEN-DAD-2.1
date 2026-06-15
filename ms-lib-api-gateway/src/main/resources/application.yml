@@ -1,0 +1,81 @@
+server:
+  port: 8080
+  netty:
+    max-connection: 1000
+
+spring:
+  application:
+    name: ms-lib-api-gateway
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:default}
+  cloud:
+    gateway:
+      discovery:
+        locator:
+          enabled: true
+          lower-case-service-id: true
+      routes:
+        - id: ms-reserva
+          uri: lb://ms-reserva
+          predicates:
+            - Path=/api/v1/reservas/**
+          filters:
+            - StripPrefix=2
+            - AddRequestHeader=X-Forwarded-Proto, https
+            - AddResponseHeader=X-Service-Name, ms-reserva
+        - id: ms-reserva-swagger
+          uri: lb://ms-reserva
+          predicates:
+            - Path=/v3/api-docs/**
+          filters:
+            - RewritePath=/v3/api-docs/(?<path>.*), /$\{path}/v3/api-docs
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowedOriginPatterns: "*"
+            allowedMethods: "*"
+            allowedHeaders: "*"
+            allowCredentials: true
+  config:
+    import: "configserver:http://configadmin:configsecret2024@ms-lib-config-server:8888/"
+
+# Configuración de seguridad OAuth2 y Rate Limiting
+app:
+  security:
+    jwt:
+      issuer-uri: ${KEYCLOAK_ISSUER_URI:http://keycloak:8080/realms/transporte}
+      jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://keycloak:8080/realms/transporte/protocol/openid-connect/certs}
+  rate-limit:
+    capacity: 20
+    period-seconds: 1
+    enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus,gateway
+  endpoint:
+    health:
+      show-details: when_authorized
+      probes:
+        enabled: true
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+  tracing:
+    sampling:
+      probability: 1.0
+
+info:
+  app:
+    name: ${spring.application.name}
+    version: 1.0.0
+
+logging:
+  level:
+    root: INFO
+    org.springframework.cloud.gateway: INFO
+    reactor.netty: INFO
+    com.transporte.gateway: INFO

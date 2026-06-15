@@ -1,0 +1,56 @@
+server:
+  port: 8888
+  servlet:
+    context-path: /
+
+spring:
+  application:
+    name: ms-lib-config-server
+  profiles:
+    active: native
+  cloud:
+    config:
+      server:
+        native:
+          search-locations: classpath:/config/
+          default-label: main
+      label: main
+
+  # Protección del Config Server
+  security:
+    user:
+      name: ${CONFIG_USER:configadmin}
+      password: ${CONFIG_PASSWORD:configsecret2024}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: when_authorized
+      probes:
+        enabled: true
+  health:
+    db:
+      enabled: false
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+  tracing:
+    sampling:
+      probability: 1.0
+
+info:
+  app:
+    name: ${spring.application.name}
+    description: Config Server del Sistema de Gestión de Transporte Terrestre
+    version: 1.0.0
+
+logging:
+  level:
+    root: INFO
+    org.springframework.cloud.config: DEBUG
+    com.transporte.config: INFO

@@ -1,0 +1,210 @@
+version: '3.9'
+
+# =====================================================================
+# Docker Compose: Sistema de Gestión de Transporte Terrestre
+# - PostgreSQL 15 (db_reserva)
+# - ms-lib-config-server (8888)
+# - ms-lib-registry-server (8761)
+# - ms-lib-api-gateway (8080)
+# - ms-reserva (8081)
+# =====================================================================
+
+services:
+
+  # ===================================================================
+  # PostgreSQL 15 - Base de datos db_reserva
+  # ===================================================================
+  postgres:
+    image: postgres:15-alpine
+    container_name: transporte-postgres
+    restart: always
+    environment:
+      POSTGRES_DB: db_reserva
+      POSTGRES_USER: reserva_user
+      POSTGRES_PASSWORD: reserva_pass
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --lc-collate=en_US.UTF-8 --lc-ctype=en_US.UTF-8"
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./ms-reserva/src/main/resources/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    networks:
+      - transporte-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U reserva_user -d db_reserva"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: '0.5'
+
+  # ===================================================================
+  # Config Server - Puerto 8888
+  # ===================================================================
+  ms-lib-config-server:
+    image: eclipse-temurin:17-jre-alpine
+    container_name: ms-lib-config-server
+    restart: always
+    depends_on:
+      postgres:
+        condition: service_healthy
+    working_dir: /app
+    volumes:
+      - ./ms-lib-config-server/target/ms-lib-config-server-1.0.0.jar:/app/app.jar:ro
+    environment:
+      CONFIG_USER: configadmin
+      CONFIG_PASSWORD: configsecret2024
+      EUREKA_HOSTNAME: ms-lib-registry-server
+    ports:
+      - "8888:8888"
+    command: ["java", "-jar", "-Dspring.profiles.active=native", "app.jar"]
+    networks:
+      - transporte-net
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8888/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: '0.5'
+
+  # ===================================================================
+  # Eureka Registry Server - Puerto 8761
+  # ===================================================================
+  ms-lib-registry-server:
+    image: eclipse-temurin:17-jre-alpine
+    container_name: ms-lib-registry-server
+    restart: always
+    depends_on:
+      - ms-lib-config-server
+    working_dir: /app
+    volumes:
+      - ./ms-lib-registry-server/target/ms-lib-registry-server-1.0.0.jar:/app/app.jar:ro
+    environment:
+      EUREKA_USER: eurekaadmin
+      EUREKA_PASSWORD: eurekasecret2024
+      EUREKA_HOSTNAME: ms-lib-registry-server
+      CONFIG_USER: configadmin
+      CONFIG_PASSWORD: configsecret2024
+    ports:
+      - "8761:8761"
+    command: ["java", "-jar", "app.jar"]
+    networks:
+      - transporte-net
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8761/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: '0.5'
+
+  # ===================================================================
+  # API Gateway - Puerto 8080
+  # ===================================================================
+  ms-lib-api-gateway:
+    image: eclipse-temurin:17-jre-alpine
+    container_name: ms-lib-api-gateway
+    restart: always
+    depends_on:
+      ms-lib-registry-server:
+        condition: service_started
+      ms-lib-config-server:
+        condition: service_started
+    working_dir: /app
+    volumes:
+      - ./ms-lib-api-gateway/target/ms-lib-api-gateway-1.0.0.jar:/app/app.jar:ro
+    environment:
+      EUREKA_USER: eurekaadmin
+      EUREKA_PASSWORD: eurekasecret2024
+      KEYCLOAK_ISSUER_URI: http://keycloak:8080/realms/transporte
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/transporte/protocol/openid-connect/certs
+    ports:
+      - "8080:8080"
+    command: ["java", "-jar", "app.jar"]
+    networks:
+      - transporte-net
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    deploy:
+      resources:
+        limits:
+          memory: 768M
+          cpus: '1.0'
+
+  # ===================================================================
+  # MS Reserva - Puerto 8081
+  # ===================================================================
+  ms-reserva:
+    image: eclipse-temurin:17-jre-alpine
+    container_name: ms-reserva
+    restart: always
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ms-lib-registry-server:
+        condition: service_started
+      ms-lib-config-server:
+        condition: service_started
+    working_dir: /app
+    volumes:
+      - ./ms-reserva/target/ms-reserva-1.0.0.jar:/app/app.jar:ro
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: db_reserva
+      DB_USER: reserva_user
+      DB_PASSWORD: reserva_pass
+      EUREKA_HOST: ms-lib-registry-server
+      EUREKA_USER: eurekaadmin
+      EUREKA_PASSWORD: eurekasecret2024
+      JWT_SECRET: transporte-super-secret-key-for-hmac-sha256-must-be-long-enough-32bytes
+    ports:
+      - "8081:8081"
+    command: ["java", "-jar", "app.jar"]
+    networks:
+      - transporte-net
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8081/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 90s
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+          cpus: '1.0'
+
+# =====================================================================
+# Volúmenes
+# =====================================================================
+volumes:
+  postgres_data:
+    name: transporte_postgres_data
+    driver: local
+
+# =====================================================================
+# Redes
+# =====================================================================
+networks:
+  transporte-net:
+    name: transporte-net
+    driver: bridge

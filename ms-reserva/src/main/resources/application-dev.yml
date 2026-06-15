@@ -1,0 +1,11 @@
+# Perfil DEV - Seguridad habilitada con JWT HMAC
+app:
+  security:
+    enabled: true
+    jwt:
+      secret: ${JWT_SECRET:transporte-super-secret-key-for-hmac-sha256-must-be-long-enough-32bytes}
+
+logging:
+  level:
+    org.springframework.security: INFO
+    com.transporte.reserva: DEBUG
